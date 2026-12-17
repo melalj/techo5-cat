@@ -1,0 +1,15 @@
+{
+  "id": "techo5-cat",
+  "version": "0.1.0",
+  "command": ["techo5-cat"],
+  "ports": [],
+  "root": false,
+  "memory_mb": 30,
+  "api": 1,
+  "capabilities": ["commands", "screen", "screen.full", "turn.style", "voice.events", "voice.transcripts"],
+  "commands": [
+    {"name": "show"}
+  ],
+  "looks": true,
+  "drawer": false
+}
