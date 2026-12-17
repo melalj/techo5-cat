@@ -228,8 +228,9 @@ def page(path, border, inside, border_color, fill_color):
 # The reply: a solid bubble on the left, its arrow toward the cat.
 REPLY_BOX = (6, 23, 68, 57)
 # Listening: the same bubble, hollow and dimmer, its arrow down toward whoever speaks.
-# Thinking: a small bubble near the cat's head, joined to it by two dots.
-THINK_BOX = (38, 15, 64, 26)
+# Thinking: the words heard stay in their bubble, and a small bubble of dots above it is joined to
+# the cat's head by two dots.
+THINK_BOX = (40, 4, 64, 15)
 
 
 def bubbles(out):
@@ -237,10 +238,19 @@ def bubbles(out):
     edge, a_in = arrow(72, 40, "right")
     page(out / "reply.png", (border - a_in) | edge, inside | a_in, GREEN, FILL)
     edge, a_in = arrow(16, 61, "down")
-    page(out / "listen.png", (border - a_in) | edge, inside | a_in, DIM, GROUND)
-    border, inside = bubble(*THINK_BOX)
-    dots = {(66, 28), (67, 28), (66, 29), (67, 29), (69, 31)}
-    page(out / "think.png", border | dots, inside, GREEN, FILL)
+    heard_border, heard_inside = (border - a_in) | edge, inside | a_in
+    page(out / "listen.png", heard_border, heard_inside, DIM, GROUND)
+    t_border, t_inside = bubble(*THINK_BOX)
+    dots = {(66, 17), (67, 17), (66, 18), (67, 18), (69, 20)}
+
+    def think(x, y):
+        b = (x // BLOCK, y // BLOCK)
+        if b in t_border or b in dots:
+            return GREEN
+        if b in t_inside:
+            return FILL
+        return DIM if b in heard_border else GROUND
+    png(BW * BLOCK, BH * BLOCK, think, out / "think.png")
 
 
 if __name__ == "__main__":

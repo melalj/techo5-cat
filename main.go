@@ -25,18 +25,25 @@ var assets embed.FS
 
 var version = "dev"
 
-// A bubble on the page: its background picture and where its words go, as parts of the screen. The
-// boxes sit inside the bubbles tools/draw.py draws; move both together.
+// A bubble on the page: its background picture, the ink of its words, and whether it has the thinking
+// dots too.
 type bubble struct {
 	image string
-	box   [4]float64
 	ink   string
+	dots  bool
 }
 
 var (
-	heard    = bubble{"listen", [4]float64{0.075, 0.315, 0.45, 0.37}, "#7de38e"}
-	thinking = bubble{"think", [4]float64{0.31, 0.205, 0.18, 0.105}, "#7de38e"}
-	reply    = bubble{"reply", [4]float64{0.075, 0.315, 0.45, 0.37}, "#e6ffe9"}
+	heard    = bubble{"listen", "#7de38e", false}
+	thinking = bubble{"think", "#7de38e", true} // the words heard stay up, with the dots above them
+	reply    = bubble{"reply", "#e6ffe9", false}
+)
+
+// Where the words and the dots go, as parts of the screen: inside the bubbles tools/draw.py draws, so
+// move both together.
+var (
+	wordsBox = [4]float64{0.075, 0.315, 0.45, 0.37}
+	dotsBox  = [4]float64{0.33, 0.07, 0.16, 0.11}
 )
 
 const (
@@ -77,10 +84,10 @@ func run(ctx context.Context) error {
 	log.Printf("techo5-cat %s ready", version)
 
 	voice := c.WatchVoice()
-	dots := time.NewTicker(dotsEvery)
-	defer dots.Stop()
+	var dots ticker
+	defer dots.stop()
 	var closeAt <-chan time.Time
-	state, n := addonapi.VoiceIdle, 0
+	n := 0
 	for {
 		select {
 		case <-c.Done():
@@ -94,15 +101,21 @@ func run(ctx context.Context) error {
 			if !ok {
 				return c.Err()
 			}
-			state = v.State
 			closeAt = nil
+			if v.State != addonapi.VoiceThinking {
+				dots.stop()
+			}
 			var err error
 			switch v.State {
 			case addonapi.VoiceListening:
 				err = p.show(ctx, heard, v.Heard)
 			case addonapi.VoiceThinking:
-				n = 0
-				err = p.show(ctx, thinking, dotWords(n))
+				// The words heard come with thinking more often than with listening: keep them up.
+				if !dots.running() {
+					n = 0
+					dots.start(dotsEvery)
+				}
+				err = p.show(ctx, thinking, v.Heard)
 			case addonapi.VoiceReplying:
 				err = p.show(ctx, reply, v.Reply)
 			case addonapi.VoiceIdle:
@@ -111,12 +124,10 @@ func run(ctx context.Context) error {
 			if err != nil {
 				log.Printf("page for %s: %v", v.State, err)
 			}
-		case <-dots.C:
-			if state == addonapi.VoiceThinking {
-				n++
-				if err := p.words(ctx, dotWords(n)); err != nil {
-					log.Printf("dots: %v", err)
-				}
+		case <-dots.c:
+			n++
+			if err := p.c.PatchScene(ctx, "page", "dots", dotsText(n)); err != nil {
+				log.Printf("dots: %v", err)
 			}
 		case <-closeAt:
 			closeAt = nil
@@ -131,6 +142,25 @@ func run(ctx context.Context) error {
 func dotWords(n int) string {
 	k := n%3 + 1
 	return strings.TrimSpace(strings.Repeat("■ ", k) + strings.Repeat("  ", 3-k))
+}
+
+func dotsText(n int) addonapi.Block {
+	return addonapi.Block{Type: addonapi.BlockText, Text: dotWords(n), Size: addonapi.SizeTitle, Bold: true, Align: "center"}
+}
+
+// ticker ticks only while it runs: the dots move only while Home Assistant thinks.
+type ticker struct {
+	t *time.Ticker
+	c <-chan time.Time // nil while stopped, so a select on it waits forever
+}
+
+func (k *ticker) start(every time.Duration) { k.t = time.NewTicker(every); k.c = k.t.C }
+func (k *ticker) running() bool             { return k.t != nil }
+func (k *ticker) stop() {
+	if k.t != nil {
+		k.t.Stop()
+		k.t, k.c = nil, nil
+	}
 }
 
 // pager keeps the page's scene: which bubble is up, so new words only patch its text.
@@ -154,28 +184,31 @@ func (p *pager) show(ctx context.Context, b bubble, words string) error {
 	if _, err := p.c.PutImage(ctx, background, data); err != nil {
 		return fmt.Errorf("%s: %w", b.image, err)
 	}
-	scene := addonapi.Canvas(background, font,
-		addonapi.CanvasSlot("words", b.box[0], b.box[1], b.box[2], b.box[3], text(b, words), b.ink))
-	if err := p.c.SetScene(ctx, "page", scene); err != nil {
+	if err := p.c.SetScene(ctx, "page", scene(b, words)); err != nil {
+		p.on = bubble{} // the picture is the new one, the slots the old: set the whole scene next time
 		return err
 	}
 	p.on = b
 	return nil
 }
 
-func (p *pager) words(ctx context.Context, words string) error {
-	return p.c.PatchScene(ctx, "page", "words", text(p.on, words))
+func scene(b bubble, words string) addonapi.Block {
+	slots := []addonapi.Slot{addonapi.CanvasSlot("words", wordsBox[0], wordsBox[1], wordsBox[2], wordsBox[3], text(words), b.ink)}
+	if b.dots {
+		slots = append(slots, addonapi.CanvasSlot("dots", dotsBox[0], dotsBox[1], dotsBox[2], dotsBox[3], dotsText(0), b.ink))
+	}
+	return addonapi.Canvas(background, font, slots...)
 }
 
-func text(b bubble, words string) addonapi.Block {
+func (p *pager) words(ctx context.Context, words string) error {
+	return p.c.PatchScene(ctx, "page", "words", text(words))
+}
+
+func text(words string) addonapi.Block {
 	if words == "" {
 		words = " " // a text block needs words; a space keeps the bubble empty
 	}
-	t := addonapi.Block{Type: addonapi.BlockText, Text: words, Size: addonapi.SizeTitle, Bold: true, MaxLines: 5}
-	if b == thinking {
-		t.Align = "center"
-	}
-	return t
+	return addonapi.Block{Type: addonapi.BlockText, Text: words, Size: addonapi.SizeTitle, Bold: true, MaxLines: 5}
 }
 
 // event answers the show command by bringing the page up: the device allows that only in answer to

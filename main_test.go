@@ -44,9 +44,7 @@ func TestBubbles(t *testing.T) {
 		if _, err := assets.ReadFile("assets/page/" + b.image + ".png"); err != nil {
 			t.Error(err)
 		}
-		scene := addonapi.Canvas(background, font,
-			addonapi.CanvasSlot("words", b.box[0], b.box[1], b.box[2], b.box[3], text(b, "Je lance Silicon Valley."), b.ink))
-		if err := addonapi.ValidCanvas(scene, addonapi.LookOptions{}, nil); err != nil {
+		if err := addonapi.ValidCanvas(scene(b, "Je lance Silicon Valley."), addonapi.LookOptions{Width: 1280, Height: 800, Full: true}, nil); err != nil {
 			t.Errorf("%s: %v", b.image, err)
 		}
 	}
