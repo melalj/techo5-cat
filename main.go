@@ -219,13 +219,18 @@ func putLook(ctx context.Context, c *addonapi.Client) error {
 		}
 		time.Sleep(putEvery)
 	}
+	return c.SetTurnPack(ctx, lookPack())
+}
+
+// lookPack is the cat's turn look: laid over the page, on the right, with nothing shaded behind it.
+func lookPack() addonapi.TurnPack {
 	listen := make([]string, 12)
 	for i := range listen {
 		listen[i] = "listen"
 	}
 	listen[11] = "blink" // a blink every three seconds
 	none := 0.0
-	return c.SetTurnPack(ctx, addonapi.TurnPack{
+	return addonapi.TurnPack{
 		Place: "beside",
 		Over:  addonapi.TurnOverPage,
 		Shade: &none,
@@ -237,5 +242,5 @@ func putLook(ctx context.Context, c *addonapi.Client) error {
 			addonapi.TurnDone:      {Frames: []string{"happy", "wink", "happy"}, FPS: 3, Once: true},
 			addonapi.TurnFailed:    {Frames: []string{"sad"}, FPS: 1},
 		},
-	})
+	}
 }

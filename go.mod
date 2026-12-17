@@ -1,4 +1,4 @@
-module github.com/tonoid/techo5-cat
+module github.com/melalj/techo5-cat
 
 go 1.27.0
 
