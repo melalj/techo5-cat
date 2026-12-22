@@ -45,6 +45,7 @@ draw them in the bubble: it keeps nothing, writes nothing and opens no network c
        data:
          addon: techo5-cat
          command: show
+         args: "{}"
    mode: single
    ```
 
