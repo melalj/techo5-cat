@@ -6,7 +6,7 @@ bubbles.
 
 | Phase | The cat | The bubble |
 | --- | --- | --- |
-| listening | round eyes, a blink every 3 s | hollow, green words, pointing down toward you |
+| listening | round eyes, a blink every 3 s | hollow, pointing down toward you; a cursor blinks until the words come |
 | thinking | one eye squinting, then an "o" mouth | the words heard stay up; a small bubble of dots above them, joined to the cat by two dots |
 | replying | its mouth follows the voice, in 4 sizes | solid, white words, pointing at the cat |
 | done | happy eyes, a wink | the answer stays 6 s, then the page goes |

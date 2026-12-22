@@ -52,6 +52,8 @@ const (
 	linger = 6 * time.Second
 	// dotsEvery is how fast the thinking bubble's dots fill in.
 	dotsEvery = 350 * time.Millisecond
+	// cursorEvery is how fast the cursor blinks in the listening bubble before the words come.
+	cursorEvery = 500 * time.Millisecond
 	// putEvery keeps frame and image puts under the daemon's 20 requests a second.
 	putEvery = 100 * time.Millisecond
 )
@@ -84,10 +86,11 @@ func run(ctx context.Context) error {
 	log.Printf("techo5-cat %s ready", version)
 
 	voice := c.WatchVoice()
-	var dots ticker
+	var dots, cursor ticker
 	defer dots.stop()
+	defer cursor.stop()
 	var closeAt <-chan time.Time
-	n := 0
+	n, lit := 0, false
 	for {
 		select {
 		case <-c.Done():
@@ -105,10 +108,23 @@ func run(ctx context.Context) error {
 			if v.State != addonapi.VoiceThinking {
 				dots.stop()
 			}
+			if v.State != addonapi.VoiceListening || v.Heard != "" {
+				cursor.stop()
+			}
 			var err error
 			switch v.State {
 			case addonapi.VoiceListening:
-				err = p.show(ctx, heard, v.Heard)
+				// The words come only once they are all heard, mostly with thinking: until then a
+				// cursor blinks in the bubble, so it does not stand empty.
+				words := v.Heard
+				if words == "" {
+					if !cursor.running() {
+						lit = true
+						cursor.start(cursorEvery)
+					}
+					words = cursorWords(lit)
+				}
+				err = p.show(ctx, heard, words)
 			case addonapi.VoiceThinking:
 				// The words heard come with thinking more often than with listening: keep them up.
 				if !dots.running() {
@@ -124,6 +140,11 @@ func run(ctx context.Context) error {
 			if err != nil {
 				log.Printf("page for %s: %v", v.State, err)
 			}
+		case <-cursor.c:
+			lit = !lit
+			if err := p.words(ctx, cursorWords(lit)); err != nil {
+				log.Printf("cursor: %v", err)
+			}
 		case <-dots.c:
 			n++
 			if err := p.c.PatchScene(ctx, "page", "dots", dotsText(n)); err != nil {
@@ -136,6 +157,14 @@ func run(ctx context.Context) error {
 			}
 		}
 	}
+}
+
+// cursorWords is the listening bubble's cursor, lit or not.
+func cursorWords(lit bool) string {
+	if lit {
+		return "█"
+	}
+	return ""
 }
 
 // dotWords is the thinking bubble's dots, one to three filling in, then again.
